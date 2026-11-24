@@ -16,11 +16,12 @@ visiblePlugin=filter#0
 mostUsedPresets=GF63-Speakers,GF63-Bluetooth
 outputDevice=alsa_output.usb-KTMicro_KT02H20_HIFI_Audio_2020-02-20-0000-0000-0000-00.analog-stereo
 plugins=filter#0,bass_enhancer#0,equalizer#0,limiter#0
-usedPresets=GF63-Speakers:75,GF63-Bluetooth:10
+usedPresets=GF63-Speakers:78,GF63-Bluetooth:10
 visiblePage=pluginsPage
 visiblePlugin=filter#0
 
 [Window]
-height=1028
+height=1023
+outputAutoloadingFallbackPreset=GF63-Bluetooth
 visiblePresetSheetPage=autoloadingPage
 width=949

@@ -1,0 +1,1554 @@
+diff --git a/hyprland/.config/hypr/conf/workspaces.lua b/hyprland/.config/hypr/conf/workspaces.lua
+index bdc8583..fe8145f 100644
+--- a/hyprland/.config/hypr/conf/workspaces.lua
++++ b/hyprland/.config/hypr/conf/workspaces.lua
+@@ -25,7 +25,7 @@ local M = {}
+ M.lid_off_outputs = {}
+ 
+ M.BLOCK = 100 -- ids per monitor
+-M.MAX = 99    -- workspaces per monitor
++M.MAX = 5     -- workspaces per monitor (LOCAL: 5 each, 10 in total)
+ 
+ local HOME = os.getenv("HOME") or ""
+ local STATE_DIR = (os.getenv("XDG_STATE_HOME") or (HOME .. "/.local/state")) .. "/lyne"
+@@ -356,14 +356,23 @@ local function base_of(monitor)
+     return entry and entry.slot * M.BLOCK or 0
+ end
+ 
+--- Workspace n of the focused monitor
++-- LOCAL: 1..MAX are the first block's workspaces (main monitor), MAX+1..2*MAX
++-- the second block's (other monitor), whichever monitor has focus
++local function id_of(n)
++    if n > M.MAX then
++        return M.BLOCK + (n - M.MAX)
++    end
++    return n
++end
++
++-- Workspace n (1-10): 1-5 on the main monitor, 6-10 on the other one
+ function M.go(n)
+-    hl.dispatch(hl.dsp.focus({ workspace = base_of(hl.get_active_monitor()) + n }))
++    hl.dispatch(hl.dsp.focus({ workspace = id_of(n) }))
+ end
+ 
+--- Moves the active window to workspace n of the focused monitor (and follows it)
++-- Moves the active window to workspace n (and follows it)
+ function M.move(n)
+-    hl.dispatch(hl.dsp.window.move({ workspace = base_of(hl.get_active_monitor()) + n }))
++    hl.dispatch(hl.dsp.window.move({ workspace = id_of(n) }))
+ end
+ 
+ -- Next (1) or previous (-1) workspace id of a monitor's block, following
+diff --git a/quickshell/.config/quickshell/components/workspaces/GroupsStyle.qml b/quickshell/.config/quickshell/components/workspaces/GroupsStyle.qml
+index ea7fec8..eda129c 100644
+--- a/quickshell/.config/quickshell/components/workspaces/GroupsStyle.qml
++++ b/quickshell/.config/quickshell/components/workspaces/GroupsStyle.qml
+@@ -89,7 +89,7 @@ WorkspaceStrip {
+             required property Item slot
+ 
+             anchors.centerIn: parent
+-            text: slot.index + 1
++            text: slot.index + 1 + root.model.labelOffset
+             font {
+                 family: Config.font
+                 pixelSize: Config.fontSizeSmall
+diff --git a/quickshell/.config/quickshell/components/workspaces/IconsStyle.qml b/quickshell/.config/quickshell/components/workspaces/IconsStyle.qml
+index 8f28155..76ae169 100644
+--- a/quickshell/.config/quickshell/components/workspaces/IconsStyle.qml
++++ b/quickshell/.config/quickshell/components/workspaces/IconsStyle.qml
+@@ -82,7 +82,7 @@ WorkspaceStrip {
+             Text {
+                 anchors.centerIn: parent
+                 visible: cell.apps.length === 0
+-                text: cell.slot.index + 1
++                text: cell.slot.index + 1 + root.model.labelOffset
+                 font {
+                     family: Config.font
+                     pixelSize: Config.fontSizeSmall
+diff --git a/quickshell/.config/quickshell/components/workspaces/NumbersStyle.qml b/quickshell/.config/quickshell/components/workspaces/NumbersStyle.qml
+index c781b1b..58e4199 100644
+--- a/quickshell/.config/quickshell/components/workspaces/NumbersStyle.qml
++++ b/quickshell/.config/quickshell/components/workspaces/NumbersStyle.qml
+@@ -15,7 +15,7 @@ WorkspaceStrip {
+             required property Item slot
+ 
+             anchors.centerIn: parent
+-            text: slot.isEmpty && !slot.isActive ? "·" : slot.index + 1
++            text: slot.isEmpty && !slot.isActive ? "·" : slot.index + 1 + root.model.labelOffset
+             font {
+                 family: Config.font
+                 pixelSize: Config.fontSizeSmall
+diff --git a/quickshell/.config/quickshell/components/workspaces/WorkspacesModel.qml b/quickshell/.config/quickshell/components/workspaces/WorkspacesModel.qml
+index 33628de..7f7c5a3 100644
+--- a/quickshell/.config/quickshell/components/workspaces/WorkspacesModel.qml
++++ b/quickshell/.config/quickshell/components/workspaces/WorkspacesModel.qml
+@@ -37,6 +37,8 @@ QtObject {
+     readonly property int knownBase: live ? WorkspacesService.baseFor(monitorName) : -1
+     readonly property int monitorOffset: knownBase >= 0 ? knownBase : Math.floor((activeId - 1) / 100) * 100
+     // False while the monitor shows a guest (another block's workspace)
++    // LOCAL: shown numbers continue across monitors (1-5 main, 6-10 the other)
++    readonly property int labelOffset: Math.round(monitorOffset / 100) * WorkspacesService.max
+     readonly property bool activeInBlock: activeId > monitorOffset && activeId <= monitorOffset + 99
+     // 0 while a guest is shown (no slot of the strip is active)
+     readonly property int relativeActiveId: activeInBlock ? Math.min(activeId - monitorOffset, totalWorkspaces) : 0
+diff --git a/quickshell/.config/quickshell/modules/lock/LockClassic.qml b/quickshell/.config/quickshell/modules/lock/LockClassic.qml
+new file mode 100644
+index 0000000..a708234
+--- /dev/null
++++ b/quickshell/.config/quickshell/modules/lock/LockClassic.qml
+@@ -0,0 +1,182 @@
++pragma ComponentBehavior: Bound
++import QtQuick
++import QtQuick.Layouts
++import qs.config
++import qs.services
++import "../power/"
++
++// LOCAL CUSTOMISATION (not part of lyne-dots; see ~/lyne-custom/README.md).
++// Template "classic": the lock screen of the previous illogical-impulse
++// setup. A large light digital clock with the date and a "Locked" line in
++// the middle of the blurred wallpaper, and one row of rounded islands along
++// the bottom: user and keyboard layout, the password field, and the battery
++// with suspend / reboot / shut down.
++Item {
++    id: root
++
++    property bool shown: false
++
++    opacity: shown ? 1 : 0
++
++    Behavior on opacity {
++        NumberAnimation {
++            duration: Config.animDurationLong
++            easing.type: Easing.OutCubic
++        }
++    }
++
++    // Clock, centred
++    ColumnLayout {
++        anchors.centerIn: parent
++        spacing: 0
++
++        Text {
++            Layout.alignment: Qt.AlignHCenter
++            text: TimeService.format("h:mm ap")
++            font.family: "Google Sans Flex"
++            font.pixelSize: 90
++            font.weight: 350
++            color: Config.textColor
++            style: Text.Raised
++            styleColor: Qt.alpha("black", 0.35)
++        }
++
++        Text {
++            Layout.alignment: Qt.AlignHCenter
++            Layout.topMargin: -Config.spacing
++            text: TimeService.format("ddd, dd/MM")
++            font.family: "Space Grotesk"
++            font.pixelSize: 20
++            font.weight: 350
++            color: Config.textColor
++            style: Text.Raised
++            styleColor: Qt.alpha("black", 0.35)
++        }
++
++        RowLayout {
++            Layout.alignment: Qt.AlignHCenter
++            Layout.topMargin: Config.spacing
++            spacing: Config.spacing
++
++            Text {
++                text: "\u{f033e}" // md-lock
++                font.family: Config.font
++                font.pixelSize: Config.fontSizeIcon
++                color: Config.textColor
++            }
++
++            Text {
++                text: I18n.tr("Locked")
++                font.family: "Space Grotesk"
++                font.pixelSize: 20
++                font.weight: 350
++                color: Config.textColor
++            }
++        }
++    }
++
++    // Bottom row of islands
++    RowLayout {
++        anchors.horizontalCenter: parent.horizontalCenter
++        anchors.bottom: parent.bottom
++        anchors.bottomMargin: Config.spacing * 8
++        spacing: Config.spacing * 2
++
++        // User and keyboard layout
++        Island {
++            Layout.alignment: Qt.AlignTop
++
++            Text {
++                text: "\u{f0009}" // md-account_circle
++                font.family: Config.font
++                font.pixelSize: Config.fontSizeIcon
++                color: Config.subtextColor
++            }
++
++            Text {
++                text: PowerService.user
++                font.family: Config.font
++                font.pixelSize: Config.fontSizeNormal
++                color: Config.textColor
++            }
++
++            Text {
++                text: "\u{f030c}" // md-keyboard
++                font.family: Config.font
++                font.pixelSize: Config.fontSizeIcon
++                color: Config.subtextColor
++            }
++
++            Text {
++                text: KeyboardService.activeShort
++                font.family: Config.font
++                font.pixelSize: Config.fontSizeNormal
++                color: Config.textColor
++            }
++        }
++
++        // Password
++        LockInput {
++            Layout.alignment: Qt.AlignTop
++            fieldWidth: Config.fontSizeNormal * 18
++        }
++
++        // Battery and power buttons
++        Island {
++            Layout.alignment: Qt.AlignTop
++
++            Text {
++                visible: BatteryService.hasBattery
++                text: BatteryService.isCharging ? "\u{f0084}" : "\u{f0079}"
++                font.family: Config.font
++                font.pixelSize: Config.fontSizeIcon
++                color: BatteryService.percentage <= 20 && !BatteryService.isCharging ? Config.errorColor : Config.subtextColor
++            }
++
++            Text {
++                visible: BatteryService.hasBattery
++                text: BatteryService.percentage
++                font.family: Config.font
++                font.pixelSize: Config.fontSizeNormal
++                color: BatteryService.percentage <= 20 && !BatteryService.isCharging ? Config.errorColor : Config.textColor
++            }
++
++            // The power buttons are taller than the island: shrunk to fit it
++            Item {
++                id: powerFit
++
++                // Height of a square power button (icon box plus ring gap) against the island
++                readonly property real k: Math.min(1, (Config.fontSizeNormal * 3.4 - Config.padding) / (Config.fontSizeIcon * 2.6 + Config.padding * 2))
++
++                Layout.alignment: Qt.AlignVCenter
++                implicitWidth: power.implicitWidth * k
++                implicitHeight: power.implicitHeight * k
++
++                LockPower {
++                    id: power
++
++                    anchors.centerIn: parent
++                    transformOrigin: Item.Center
++                    scale: powerFit.k
++                }
++            }
++        }
++    }
++
++    // A rounded island with its content in a row
++    component Island: Rectangle {
++        default property alias content: row.data
++
++        implicitWidth: row.implicitWidth + Config.padding * 4
++        implicitHeight: Config.fontSizeNormal * 3.4
++        radius: height / 2
++        color: Config.cardColor
++
++        RowLayout {
++            id: row
++
++            anchors.centerIn: parent
++            spacing: Config.spacing
++        }
++    }
++}
+diff --git a/quickshell/.config/quickshell/modules/lock/LockScreen.qml b/quickshell/.config/quickshell/modules/lock/LockScreen.qml
+index 56bc99a..69e0477 100644
+--- a/quickshell/.config/quickshell/modules/lock/LockScreen.qml
++++ b/quickshell/.config/quickshell/modules/lock/LockScreen.qml
+@@ -94,7 +94,7 @@ WlSessionLock {
+ 
+             anchors.fill: parent
+             active: surface.main
+-            sourceComponent: LockService.style === "cards" ? cards : LockService.style === "wallpaper" ? wallpaper : center
++            sourceComponent: LockService.style === "classic" ? classic : LockService.style === "cards" ? cards : LockService.style === "wallpaper" ? wallpaper : center
+         }
+ 
+         Component {
+@@ -105,6 +105,15 @@ WlSessionLock {
+             }
+         }
+ 
++        // LOCAL CUSTOMISATION: the previous illogical-impulse look (see ~/lyne-custom/README.md)
++        Component {
++            id: classic
++
++            LockClassic {
++                shown: surface.shown
++            }
++        }
++
+         Component {
+             id: cards
+ 
+diff --git a/quickshell/.config/quickshell/modules/overview/OverviewOverlay.qml b/quickshell/.config/quickshell/modules/overview/OverviewOverlay.qml
+new file mode 100644
+index 0000000..2b81538
+--- /dev/null
++++ b/quickshell/.config/quickshell/modules/overview/OverviewOverlay.qml
+@@ -0,0 +1,372 @@
++pragma ComponentBehavior: Bound
++import QtQuick
++import QtQuick.Layouts
++import Quickshell
++import Quickshell.Io
++import Quickshell.Wayland
++import Quickshell.Hyprland
++import qs.config
++import qs.services
++
++// LOCAL CUSTOMISATION (not part of lyne-dots; see ~/lyne-custom/README.md).
++// Workspace overview: every monitor's workspaces as cards with live
++// thumbnails of their windows. Click a workspace to go there, a window to
++// focus it, middle-click a window to close it, Esc or a click outside to
++// leave. Opens with the "workspace_overview" global shortcut or
++// `qs ipc call overview toggle`.
++Scope {
++    id: root
++
++    property bool open: false
++    // Screen it opened on
++    property string screenName: ""
++
++    readonly property real cardWidth: 320
++
++    function show(): void {
++        screenName = Hyprland.focusedMonitor?.name ?? "";
++        Hyprland.refreshWorkspaces();
++        Hyprland.refreshMonitors();
++        Hyprland.refreshToplevels();
++        open = true;
++    }
++
++    function hide(): void {
++        open = false;
++    }
++
++    function toggle(): void {
++        if (open)
++            hide();
++        else
++            show();
++    }
++
++    // Hyprland's own record of a monitor (position, size, scale, reserved area)
++    function monitorData(name: string): var {
++        const m = Hyprland.monitors.values.find(x => x.name === name);
++        return m ? m.lastIpcObject : null;
++    }
++
++    function windowsOf(id: int): var {
++        return Hyprland.toplevels.values.filter(t => t.lastIpcObject?.workspace?.id === id && t.wayland);
++    }
++
++    function focusWorkspace(id: int): void {
++        hide();
++        Hyprland.dispatch("hl.dsp.focus({ workspace = " + id + " })");
++    }
++
++    function focusWindow(address: string): void {
++        hide();
++        Hyprland.dispatch("hl.dsp.focus({ window = \"address:0x" + address + "\" })");
++    }
++
++    // Window being dragged between workspaces: its Hyprland toplevel, and the
++    // workspace card under the pointer (-1 = none)
++    property var dragWin: null
++    property int dropWs: -1
++
++    // Workspace cards, to find the one under a dragged window
++    property var cardItems: []
++
++    function cardAt(item: Item, x: real, y: real): int {
++        for (const c of cardItems) {
++            const p = c.mapToItem(item, 0, 0);
++            if (x >= p.x && x <= p.x + c.width && y >= p.y && y <= p.y + c.height)
++                return c.wsId;
++        }
++        return -1;
++    }
++
++    function moveWindow(address: string, id: int): void {
++        Hyprland.dispatch("hl.dsp.window.move({ workspace = " + id + ", follow = false, window = \"address:0x" + address + "\" })");
++        refreshTimer.restart();
++    }
++
++    function closeWindow(address: string): void {
++        Hyprland.dispatch("hl.dsp.window.close({ window = \"address:0x" + address + "\" })");
++        refreshTimer.restart();
++    }
++
++    Timer {
++        id: refreshTimer
++        interval: 300
++        onTriggered: Hyprland.refreshToplevels()
++    }
++
++    GlobalShortcut {
++        name: "workspace_overview"
++        description: "Workspace overview" // i18n-ignore
++
++        onPressed: root.toggle()
++    }
++
++    IpcHandler {
++        target: "overview"
++
++        function toggle(): void {
++            root.toggle();
++        }
++
++        function open(): void {
++            root.show();
++        }
++
++        function close(): void {
++            root.hide();
++        }
++    }
++
++    LazyLoader {
++        active: root.open
++
++        PanelWindow {
++            id: window
++
++            screen: Quickshell.screens.find(s => s.name === root.screenName) ?? Quickshell.screens[0]
++            anchors {
++                top: true
++                bottom: true
++                left: true
++                right: true
++            }
++            color: "transparent"
++            exclusionMode: ExclusionMode.Ignore
++            WlrLayershell.namespace: "lyne-overview"
++            WlrLayershell.layer: WlrLayer.Overlay
++            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
++
++            Rectangle {
++                anchors.fill: parent
++                color: Qt.alpha("black", 0.55)
++
++                focus: true
++                Keys.onEscapePressed: root.hide()
++
++                MouseArea {
++                    anchors.fill: parent
++                    onClicked: root.hide()
++                }
++
++                // Above everything, so a dragged window isn't clipped by its card
++                Item {
++                    id: dragLayer
++
++                    anchors.fill: parent
++                    z: 100
++
++                    ScreencopyView {
++                        id: ghost
++
++                        property var source: null
++
++                        visible: root.dragWin !== null
++                        captureSource: source
++                        live: true
++                        opacity: 0.9
++
++                        Rectangle {
++                            anchors.fill: parent
++                            color: "transparent"
++                            border.width: 2
++                            border.color: Config.accentColor
++                            radius: Config.radius
++                        }
++                    }
++                }
++
++                ColumnLayout {
++                    anchors.centerIn: parent
++                    spacing: Config.spacing * 3
++
++                    Repeater {
++                        model: WorkspacesService.monitors
++
++                        ColumnLayout {
++                            id: monitorBlock
++
++                            required property var modelData
++                            readonly property var mon: root.monitorData(modelData.connected !== "" ? modelData.connected : modelData.name)
++
++                            visible: modelData.connected !== "" && mon !== null
++                            Layout.alignment: Qt.AlignHCenter
++                            spacing: Config.spacing
++
++                            Text {
++                                text: modelData.name + "  ·  " + (modelData.desc || "")
++                                font.family: Config.font
++                                font.pixelSize: Config.fontSizeSmall
++                                color: Config.subtextColor
++                            }
++
++                            RowLayout {
++                                spacing: Config.spacing * 2
++
++                                Repeater {
++                                    model: WorkspacesService.max
++
++                                    Rectangle {
++                                        id: card
++
++                                        required property int index
++                                        readonly property int wsId: monitorBlock.modelData.base + index + 1
++                                        readonly property bool current: monitorBlock.mon !== null && Hyprland.monitors.values.find(m => m.name === monitorBlock.modelData.connected)?.activeWorkspace?.id === wsId
++                                        readonly property real scaleFactor: root.cardWidth / (monitorBlock.mon?.width / (monitorBlock.mon?.scale || 1) || 1920)
++                                        readonly property real logicalW: (monitorBlock.mon?.width ?? 1920) / (monitorBlock.mon?.scale || 1)
++                                        readonly property real logicalH: (monitorBlock.mon?.height ?? 1080) / (monitorBlock.mon?.scale || 1)
++
++                                        Component.onCompleted: root.cardItems.push(card)
++                                        Component.onDestruction: root.cardItems = root.cardItems.filter(c => c !== card)
++
++                                        implicitWidth: root.cardWidth
++                                        implicitHeight: logicalH * scaleFactor
++                                        radius: Config.radiusLarge
++                                        color: cardHover.hovered ? Config.surface1Color : Config.surface0Color
++                                        border.width: 2
++                                        border.color: current ? Config.accentColor : "transparent"
++                                        clip: true
++
++                                        Text {
++                                            anchors.centerIn: parent
++                                            text: monitorBlock.modelData.slot * WorkspacesService.max + card.index + 1
++                                            font.family: Config.font
++                                            font.pixelSize: card.height * 0.5
++                                            font.bold: true
++                                            color: Qt.alpha(Config.textColor, 0.1)
++                                        }
++
++                                        HoverHandler {
++                                            id: cardHover
++                                            cursorShape: Qt.PointingHandCursor
++                                        }
++
++                                        // Highlight of the card a window is about to drop on
++                                        Rectangle {
++                                            anchors.fill: parent
++                                            radius: card.radius
++                                            color: Qt.alpha(Config.accentColor, 0.2)
++                                            visible: root.dragWin !== null && root.dropWs === card.wsId
++                                            z: 50
++                                        }
++
++                                        TapHandler {
++                                            onTapped: root.focusWorkspace(card.wsId)
++                                        }
++
++                                        Repeater {
++                                            model: ScriptModel {
++                                                values: root.windowsOf(card.wsId)
++                                            }
++
++                                            Item {
++                                                id: win
++
++                                                required property var modelData
++                                                readonly property var ipc: modelData.lastIpcObject
++                                                readonly property real mx: monitorBlock.mon?.x ?? 0
++                                                readonly property real my: monitorBlock.mon?.y ?? 0
++
++                                                x: Math.max(0, (ipc.at[0] - mx) * card.scaleFactor)
++                                                y: Math.max(0, (ipc.at[1] - my) * card.scaleFactor)
++                                                width: Math.min(ipc.size[0] * card.scaleFactor, card.width - x)
++                                                height: Math.min(ipc.size[1] * card.scaleFactor, card.height - y)
++
++                                                Rectangle {
++                                                    anchors.fill: parent
++                                                    radius: Config.radius
++                                                    opacity: root.dragWin === win.modelData ? 0.3 : 1
++                                                    color: Config.cardColor
++                                                    border.width: 1
++                                                    border.color: winHover.hovered ? Config.accentColor : Qt.alpha(Config.textColor, 0.2)
++                                                    clip: true
++
++                                                    ScreencopyView {
++                                                        anchors.fill: parent
++                                                        captureSource: win.modelData.wayland
++                                                        live: true
++                                                    }
++
++                                                    Text {
++                                                        anchors.left: parent.left
++                                                        anchors.right: parent.right
++                                                        anchors.bottom: parent.bottom
++                                                        anchors.margins: 3
++                                                        text: win.ipc.class || win.modelData.title
++                                                        elide: Text.ElideRight
++                                                        font.family: Config.font
++                                                        font.pixelSize: Config.fontSizeSmall
++                                                        color: Config.textColor
++                                                        style: Text.Outline
++                                                        styleColor: Qt.alpha("black", 0.7)
++                                                    }
++                                                }
++
++                                                HoverHandler {
++                                                    id: winHover
++                                                    cursorShape: Qt.PointingHandCursor
++                                                }
++
++                                                MouseArea {
++                                                    id: winArea
++
++                                                    property bool dragging: false
++                                                    property point pressPoint
++
++                                                    anchors.fill: parent
++                                                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton
++                                                    // The window is dimmed in its card while its ghost moves
++                                                    onPressed: mouse => pressPoint = mapToItem(dragLayer, mouse.x, mouse.y)
++                                                    onPositionChanged: mouse => {
++                                                        if (!(pressedButtons & Qt.LeftButton))
++                                                            return;
++                                                        const p = mapToItem(dragLayer, mouse.x, mouse.y);
++                                                        if (!dragging && Math.abs(p.x - pressPoint.x) + Math.abs(p.y - pressPoint.y) > 10) {
++                                                            dragging = true;
++                                                            root.dragWin = win.modelData;
++                                                            ghost.width = win.width;
++                                                            ghost.height = win.height;
++                                                            ghost.source = win.modelData.wayland;
++                                                        }
++                                                        if (dragging) {
++                                                            ghost.x = p.x - ghost.width / 2;
++                                                            ghost.y = p.y - ghost.height / 2;
++                                                            root.dropWs = root.cardAt(dragLayer, p.x, p.y);
++                                                        }
++                                                    }
++                                                    onReleased: mouse => {
++                                                        if (dragging) {
++                                                            const target = root.dropWs;
++                                                            dragging = false;
++                                                            const moved = root.dragWin;
++                                                            root.dragWin = null;
++                                                            root.dropWs = -1;
++                                                            if (target > 0 && moved && moved.lastIpcObject?.workspace?.id !== target)
++                                                                root.moveWindow(moved.address, target);
++                                                        } else if (mouse.button === Qt.MiddleButton) {
++                                                            root.closeWindow(win.modelData.address);
++                                                        } else {
++                                                            root.focusWindow(win.modelData.address);
++                                                        }
++                                                    }
++                                                }
++                                            }
++                                        }
++                                    }
++                                }
++                            }
++                        }
++                    }
++
++                    Text {
++                        Layout.alignment: Qt.AlignHCenter
++                        text: I18n.tr("Click a workspace or window · drag a window to another workspace · middle-click closes it · Esc leaves")
++                        font.family: Config.font
++                        font.pixelSize: Config.fontSizeSmall
++                        color: Config.subtextColor
++                    }
++                }
++            }
++        }
++    }
++}
+diff --git a/quickshell/.config/quickshell/modules/quickSettings/QuickSettingsWindow.qml b/quickshell/.config/quickshell/modules/quickSettings/QuickSettingsWindow.qml
+index 91824aa..0b033eb 100644
+--- a/quickshell/.config/quickshell/modules/quickSettings/QuickSettingsWindow.qml
++++ b/quickshell/.config/quickshell/modules/quickSettings/QuickSettingsWindow.qml
+@@ -28,7 +28,8 @@ QsPopupWindow {
+             bluetooth: bluetoothSlot,
+             nightLight: nightLightSlot,
+             sound: soundSlot,
+-            powerProfile: powerProfileSlot
++            powerProfile: powerProfileSlot,
++            fan: fanSlot
+         })
+ 
+     popupWidth: Config.fontSizeNormal * 30
+@@ -270,5 +271,17 @@ QsPopupWindow {
+                 }
+             }
+         }
++
++        // LOCAL: MSI fan control (see ~/lyne-custom/README.md)
++        PageSlot {
++            id: fanSlot
++            pageId: "fan"
++
++            page: Component {
++                FanPage {
++                    onBackRequested: QuickSettingsService.back()
++                }
++            }
++        }
+     }
+ }
+diff --git a/quickshell/.config/quickshell/modules/quickSettings/pages/FanPage.qml b/quickshell/.config/quickshell/modules/quickSettings/pages/FanPage.qml
+new file mode 100644
+index 0000000..ea52592
+--- /dev/null
++++ b/quickshell/.config/quickshell/modules/quickSettings/pages/FanPage.qml
+@@ -0,0 +1,250 @@
++pragma ComponentBehavior: Bound
++import QtQuick
++import QtQuick.Layouts
++import qs.config
++import qs.services
++import "../../../components/"
++
++// LOCAL CUSTOMISATION (see ~/lyne-custom/README.md). Fan control of the MSI
++// embedded controller: the fan mode (auto / silent / advanced), cooler boost
++// (fans at full speed) and live temperatures and fan speeds.
++Item {
++    id: root
++
++    signal backRequested
++
++    readonly property var modes: [
++        {
++            id: "auto",
++            label: I18n.tr("Auto"),
++            icon: "\u{f0210}",
++            text: I18n.tr("The firmware picks the speed")
++        },
++        {
++            id: "silent",
++            label: I18n.tr("Silent"),
++            icon: "\u{f0f4c}",
++            text: I18n.tr("Quieter, runs warmer")
++        },
++        {
++            id: "advanced",
++            label: I18n.tr("Advanced"),
++            icon: "\u{f0e01}",
++            text: I18n.tr("The firmware's own fan curve")
++        }
++    ]
++
++    Layout.fillWidth: true
++    implicitHeight: main.implicitHeight
++
++    Component.onCompleted: MsiEcService.monitoring = true
++    Component.onDestruction: MsiEcService.monitoring = false
++
++    ColumnLayout {
++        id: main
++
++        anchors.left: parent.left
++        anchors.right: parent.right
++        spacing: Config.spacing
++
++        PageHeader {
++            Layout.bottomMargin: Config.padding
++            icon: "\u{f0210}"
++            title: I18n.tr("Fans")
++            subtitle: MsiEcService.coolerBoost ? I18n.tr("Cooler Boost: full speed") : root.modes.find(m => m.id === MsiEcService.fanMode)?.label ?? ""
++            onBackClicked: root.backRequested()
++        }
++
++        // ========== COOLER BOOST ==========
++        Rectangle {
++            Layout.fillWidth: true
++            implicitHeight: boostRow.implicitHeight + Config.padding * 4
++            radius: Config.radiusLarge
++            color: MsiEcService.coolerBoost ? Qt.alpha(Config.warningColor, 0.12) : boostHover.hovered ? Config.surface1Color : Config.surface0Color
++            border.width: 1
++            border.color: Qt.alpha(Config.warningColor, MsiEcService.coolerBoost ? 0.6 : 0)
++
++            RowLayout {
++                id: boostRow
++
++                anchors.left: parent.left
++                anchors.right: parent.right
++                anchors.verticalCenter: parent.verticalCenter
++                anchors.margins: Config.padding * 2
++                spacing: Config.spacing
++
++                Text {
++                    text: "\u{f0210}"
++                    font.family: Config.font
++                    font.pixelSize: Config.fontSizeIconLarge
++                    color: MsiEcService.coolerBoost ? Config.warningColor : Config.subtextColor
++                }
++
++                ColumnLayout {
++                    Layout.fillWidth: true
++                    spacing: 0
++
++                    Text {
++                        text: I18n.tr("Cooler Boost")
++                        font.family: Config.font
++                        font.pixelSize: Config.fontSizeNormal
++                        font.bold: true
++                        color: Config.textColor
++                    }
++
++                    Text {
++                        Layout.fillWidth: true
++                        text: I18n.tr("Both fans at full speed, whatever the mode")
++                        font.family: Config.font
++                        font.pixelSize: Config.fontSizeSmall
++                        color: Config.subtextColor
++                        wrapMode: Text.WordWrap
++                    }
++                }
++
++                Text {
++                    text: MsiEcService.coolerBoost ? I18n.tr("On") : I18n.tr("Off")
++                    font.family: Config.font
++                    font.pixelSize: Config.fontSizeNormal
++                    color: MsiEcService.coolerBoost ? Config.warningColor : Config.subtextColor
++                }
++            }
++
++            HoverHandler {
++                id: boostHover
++                cursorShape: Qt.PointingHandCursor
++            }
++
++            TapHandler {
++                onTapped: MsiEcService.setCoolerBoost(!MsiEcService.coolerBoost)
++            }
++        }
++
++        // ========== FAN MODE ==========
++        RowLayout {
++            Layout.fillWidth: true
++            spacing: Config.spacing
++
++            Repeater {
++                model: root.modes
++
++                Rectangle {
++                    id: option
++
++                    required property var modelData
++                    readonly property bool current: modelData.id === MsiEcService.fanMode
++
++                    Layout.fillWidth: true
++                    Layout.preferredWidth: 1
++                    implicitHeight: optionColumn.implicitHeight + Config.padding * 4
++                    radius: Config.radiusLarge
++                    color: current ? Qt.alpha(Config.accentColor, 0.12) : optionHover.hovered ? Config.surface1Color : Config.surface0Color
++                    border.width: 1
++                    border.color: Qt.alpha(Config.accentColor, current ? 0.6 : 0)
++
++                    ColumnLayout {
++                        id: optionColumn
++
++                        anchors.left: parent.left
++                        anchors.right: parent.right
++                        anchors.verticalCenter: parent.verticalCenter
++                        anchors.margins: Config.padding * 2
++                        spacing: Config.padding
++
++                        Text {
++                            text: option.modelData.icon
++                            font.family: Config.font
++                            font.pixelSize: Config.fontSizeIconLarge
++                            color: option.current ? Config.accentColor : Config.subtextColor
++                        }
++
++                        Text {
++                            Layout.fillWidth: true
++                            text: option.modelData.label
++                            font.family: Config.font
++                            font.pixelSize: Config.fontSizeNormal
++                            font.bold: true
++                            color: Config.textColor
++                            elide: Text.ElideRight
++                        }
++
++                        Text {
++                            Layout.fillWidth: true
++                            text: option.modelData.text
++                            font.family: Config.font
++                            font.pixelSize: Config.fontSizeSmall
++                            color: Config.subtextColor
++                            wrapMode: Text.WordWrap
++                        }
++                    }
++
++                    HoverHandler {
++                        id: optionHover
++                        cursorShape: Qt.PointingHandCursor
++                    }
++
++                    TapHandler {
++                        onTapped: MsiEcService.setFanMode(option.modelData.id)
++                    }
++                }
++            }
++        }
++
++        // ========== LIVE READINGS ==========
++        Card {
++            Layout.fillWidth: true
++
++            CardHeader {
++                icon: "\u{f050f}"
++                title: I18n.tr("Live")
++                subtitle: I18n.tr("Updates every 2 seconds")
++            }
++
++            Repeater {
++                model: [
++                    {
++                        name: I18n.tr("CPU"),
++                        temp: MsiEcService.cpuTemp,
++                        fan: MsiEcService.cpuFan
++                    },
++                    {
++                        name: I18n.tr("GPU"),
++                        temp: MsiEcService.gpuTemp,
++                        fan: MsiEcService.gpuFan
++                    }
++                ]
++
++                RowLayout {
++                    id: reading
++
++                    required property var modelData
++
++                    Layout.fillWidth: true
++                    spacing: Config.spacing
++
++                    Text {
++                        Layout.fillWidth: true
++                        text: reading.modelData.name
++                        font.family: Config.font
++                        font.pixelSize: Config.fontSizeNormal
++                        color: Config.textColor
++                    }
++
++                    Text {
++                        text: reading.modelData.temp + "°C"
++                        font.family: Config.font
++                        font.pixelSize: Config.fontSizeNormal
++                        color: reading.modelData.temp >= 85 ? Config.errorColor : reading.modelData.temp >= 70 ? Config.warningColor : Config.subtextColor
++                    }
++
++                    Text {
++                        text: I18n.tr("fan %1%").arg(reading.modelData.fan)
++                        font.family: Config.font
++                        font.pixelSize: Config.fontSizeNormal
++                        color: Config.subtextColor
++                    }
++                }
++            }
++        }
++    }
++}
+diff --git a/quickshell/.config/quickshell/modules/settings/SettingsWindow.qml b/quickshell/.config/quickshell/modules/settings/SettingsWindow.qml
+index b2b5958..67955e6 100644
+--- a/quickshell/.config/quickshell/modules/settings/SettingsWindow.qml
++++ b/quickshell/.config/quickshell/modules/settings/SettingsWindow.qml
+@@ -466,9 +466,13 @@ FloatingWindow {
+                         radius: Config.radiusLarge
+                         color: Qt.alpha(Config.accentColor, 0.15)
+ 
+-                        LyneLogo {
++                        // LOCAL: Arch logo instead of the lyne one (see ~/lyne-custom/README.md)
++                        Text {
+                             anchors.centerIn: parent
+-                            height: Config.fontSizeNormal
++                            text: "\u{f303}" // nf-linux-archlinux
++                            font.family: Config.font
++                            font.pixelSize: Config.fontSizeLarge
++                            color: Config.accentColor
+                         }
+                     }
+ 
+diff --git a/quickshell/.config/quickshell/modules/settings/pages/WallpaperPage.qml b/quickshell/.config/quickshell/modules/settings/pages/WallpaperPage.qml
+index 3599fab..de95134 100644
+--- a/quickshell/.config/quickshell/modules/settings/pages/WallpaperPage.qml
++++ b/quickshell/.config/quickshell/modules/settings/pages/WallpaperPage.qml
+@@ -313,6 +313,37 @@ ColumnLayout {
+         }
+     }
+ 
++    // ================= DISPLAYS (LOCAL) =================
++    SettingsGroup {
++        title: I18n.tr("Displays")
++        visible: WallpaperService.outputNames.length > 1
++
++        SelectRow {
++            label: I18n.tr("Set wallpaper for")
++            description: I18n.tr("Where the next wallpaper you pick goes; videos always play on every display")
++            options: [{
++                    label: I18n.tr("All"),
++                    value: ""
++                }].concat(WallpaperService.outputNames.map(n => ({
++                            label: n,
++                            value: n
++                        })))
++            value: WallpaperService.targetOutput
++            onSelected: v => WallpaperService.setTargetOutput(v)
++        }
++
++        SelectRow {
++            label: I18n.tr("Colors follow")
++            description: I18n.tr("The display whose wallpaper the theme colors are made from")
++            options: WallpaperService.outputNames.map(n => ({
++                        label: n,
++                        value: n
++                    }))
++            value: WallpaperService.colorOutput
++            onSelected: v => WallpaperService.setColorOutput(v)
++        }
++    }
++
+     // ================= CURRENT =================
+     SettingsGroup {
+         title: I18n.tr("Current")
+diff --git a/quickshell/.config/quickshell/modules/wallpaper/WallpaperPicker.qml b/quickshell/.config/quickshell/modules/wallpaper/WallpaperPicker.qml
+index 0827f9f..0500657 100644
+--- a/quickshell/.config/quickshell/modules/wallpaper/WallpaperPicker.qml
++++ b/quickshell/.config/quickshell/modules/wallpaper/WallpaperPicker.qml
+@@ -264,6 +264,23 @@ PanelWindow {
+                     Layout.fillWidth: true
+                 }
+ 
++                // LOCAL: display the wallpaper goes to
++                SegmentedControl {
++                    readonly property var opts: [{
++                            label: I18n.tr("All"),
++                            icon: "\u{f0379}"
++                        }].concat(WallpaperService.outputNames.map(n => ({
++                                    label: n
++                                })))
++
++                    visible: WallpaperService.outputNames.length > 1
++                    Layout.fillWidth: false
++                    Layout.preferredWidth: Math.max(Config.fontSizeNormal * 7, neededSegmentWidth) * opts.length
++                    options: opts
++                    currentIndex: Math.max(0, WallpaperService.outputNames.indexOf(WallpaperService.targetOutput) + 1)
++                    onSelected: index => WallpaperService.setTargetOutput(index === 0 ? "" : WallpaperService.outputNames[index - 1])
++                }
++
+                 // Alt+1…3
+                 SegmentedControl {
+                     Layout.fillWidth: false
+diff --git a/quickshell/.config/quickshell/scripts/wallpaper-set.sh b/quickshell/.config/quickshell/scripts/wallpaper-set.sh
+index d04f420..635e974 100755
+--- a/quickshell/.config/quickshell/scripts/wallpaper-set.sh
++++ b/quickshell/.config/quickshell/scripts/wallpaper-set.sh
+@@ -29,6 +29,8 @@
+ path="$1"
+ type="$2"
+ speed="$3"
++# Image only: one output (awww -o); empty = every output
++out="$4"
+ 
+ [[ -f "$path" ]] || {
+     echo "not found: $path" >&2
+@@ -100,9 +102,9 @@ stop_video() {
+ 
+ show_image() {
+     if [[ "$type" == none ]]; then
+-        awww img "$1" --transition-type none
++        awww img ${out:+-o "$out"} "$1" --transition-type none
+     else
+-        awww img "$1" --transition-type "$type" --transition-duration "$duration" \
++        awww img ${out:+-o "$out"} "$1" --transition-type "$type" --transition-duration "$duration" \
+             --transition-fps 60 --transition-step 90
+     fi
+ }
+@@ -112,7 +114,8 @@ exec 9>"$run/lyne-wallpaper.lock"
+ flock -w 15 9
+ 
+ if ! is_video "$path"; then
+-    stop_video
++    # One output keeps a playing video on the others
++    [[ -z "$out" ]] && stop_video
+     show_image "$path"
+     exit
+ fi
+diff --git a/quickshell/.config/quickshell/services/EasyEffectsService.qml b/quickshell/.config/quickshell/services/EasyEffectsService.qml
+new file mode 100644
+index 0000000..37f14ae
+--- /dev/null
++++ b/quickshell/.config/quickshell/services/EasyEffectsService.qml
+@@ -0,0 +1,55 @@
++pragma Singleton
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import Quickshell
++import Quickshell.Io
++
++// LOCAL CUSTOMISATION (not part of lyne-dots; see ~/lyne-custom/README.md).
++// EasyEffects in service mode: on/off tile. It is started at login from
++// ~/.config/hypr/local/custom.lua; presets are switched by bt-audio-switch.sh.
++Singleton {
++    id: root
++
++    property bool available: false
++    property bool active: false
++
++    function toggle(): void {
++        if (active) {
++            active = false;
++            Quickshell.execDetached(["pkill", "-x", "easyeffects"]);
++        } else {
++            active = true;
++            Quickshell.execDetached(["easyeffects", "--hide-window", "--service-mode"]);
++        }
++        recheck.start();
++    }
++
++    // Re-read after a start or stop, once it has taken effect
++    Timer {
++        id: recheck
++        interval: 1500
++        onTriggered: stateProc.running = true
++    }
++
++    Timer {
++        interval: 15000
++        repeat: true
++        running: true
++        onTriggered: stateProc.running = true
++    }
++
++    Process {
++        id: availProc
++        running: true
++        command: ["sh", "-c", "command -v easyeffects >/dev/null"]
++        onExited: code => root.available = code === 0
++    }
++
++    Process {
++        id: stateProc
++        running: true
++        command: ["pidof", "easyeffects"]
++        onExited: code => root.active = code === 0
++    }
++}
+diff --git a/quickshell/.config/quickshell/services/MsiEcService.qml b/quickshell/.config/quickshell/services/MsiEcService.qml
+new file mode 100644
+index 0000000..6d55a3e
+--- /dev/null
++++ b/quickshell/.config/quickshell/services/MsiEcService.qml
+@@ -0,0 +1,158 @@
++pragma Singleton
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import Quickshell
++import Quickshell.Io
++
++// LOCAL CUSTOMISATION (not part of lyne-dots; see ~/lyne-custom/README.md).
++// MSI embedded controller through the msi-ec driver:
++//  - the EC shift mode follows the power profile (eco on power saver, turbo
++//    on performance, comfort otherwise),
++//  - the fan mode (auto / silent / advanced) is chosen in the Fan page and kept,
++//  - cooler boost (fans at full speed) and the battery charge limit (80%).
++// Write access for the wheel group comes from msi-ec-permissions.service.
++Singleton {
++    id: root
++
++    readonly property string ecPath: "/sys/devices/platform/msi-ec"
++    readonly property string chargePath: "/sys/class/power_supply/BAT1/charge_control_end_threshold"
++    readonly property int protectedLimit: 80
++
++    property bool available: false
++    property bool writable: true
++    property string shiftMode: ""
++    property string fanMode: ""
++    property bool coolerBoost: false
++    property int chargeLimit: 100
++    readonly property bool chargeProtected: chargeLimit < 100
++
++    // "" while the power-profiles daemon isn't answering: nothing is written
++    readonly property string targetShiftMode: {
++        switch (PowerProfileService.profile) {
++        case "power-saver":
++            return "eco";
++        case "performance":
++            return "turbo";
++        case "balanced":
++            return "comfort";
++        default:
++            return "";
++        }
++    }
++    readonly property var fanModes: ["auto", "silent", "advanced"]
++    // Kept across logins (the EC can fall back to auto on its own)
++    readonly property string targetFanMode: {
++        const m = StateService.get("custom.fanMode", "auto");
++        return fanModes.indexOf(m) >= 0 ? m : "auto";
++    }
++
++    // Live readings while the Fan page is open (it sets `monitoring`)
++    property bool monitoring: false
++    property int cpuTemp: 0
++    property int gpuTemp: 0
++    property int cpuFan: 0
++    property int gpuFan: 0
++
++    function setFanMode(mode: string): void {
++        if (fanModes.indexOf(mode) < 0)
++            return;
++        StateService.set("custom.fanMode", mode);
++        write(ecPath + "/fan_mode", mode);
++    }
++
++    onTargetShiftModeChanged: if (targetShiftMode !== "") write(ecPath + "/shift_mode", targetShiftMode)
++
++    function setCoolerBoost(enabled: bool): void {
++        write(ecPath + "/cooler_boost", enabled ? "on" : "off");
++    }
++
++    function setChargeProtected(enabled: bool): void {
++        write(chargePath, enabled ? String(protectedLimit) : "100");
++    }
++
++    // Writes are merged and run one at a time
++    property var pending: ({})
++
++    function write(path: string, value: string): void {
++        const next = Object.assign({}, pending);
++        next[path] = value;
++        pending = next;
++        if (!ecProc.running)
++            flush();
++    }
++
++    function flush(): void {
++        let script = `[ -d "${ecPath}" ] || { echo unsupported; exit 0; }`;
++        for (const path of Object.keys(pending))
++            script += `; echo '${pending[path]}' 2>/dev/null > '${path}' || echo denied`;
++        script += `; echo "state $(cat ${ecPath}/shift_mode) $(cat ${ecPath}/fan_mode) $(cat ${ecPath}/cooler_boost) $(cat ${chargePath} 2>/dev/null || echo 100)"`;
++        pending = ({});
++        ecProc.exec(["bash", "-c", script]);
++    }
++
++    // The EC can change modes on its own (hotkeys), so they're re-read now and then
++    function refresh(): void {
++        write(ecPath + "/fan_mode", targetFanMode);
++    }
++
++    Timer {
++        interval: 10000
++        repeat: true
++        running: root.available
++        onTriggered: {
++            root.refresh();
++            if (root.targetShiftMode !== "" && root.shiftMode !== "" && root.shiftMode !== root.targetShiftMode)
++                root.write(root.ecPath + "/shift_mode", root.targetShiftMode);
++        }
++    }
++
++    Timer {
++        interval: 2000
++        repeat: true
++        running: root.available && root.monitoring
++        triggeredOnStart: true
++        onTriggered: if (!liveProc.running) liveProc.running = true
++    }
++
++    Process {
++        id: liveProc
++        command: ["bash", "-c", "cd " + root.ecPath + "; echo \"live $(cat cpu/realtime_temperature) $(cat gpu/realtime_temperature) $(cat cpu/realtime_fan_speed) $(cat gpu/realtime_fan_speed)\" 2>/dev/null"]
++        stdout: StdioCollector {
++            onStreamFinished: {
++                const m = text.match(/live (\d+) (\d+) (\d+) (\d+)/);
++                if (m) {
++                    root.cpuTemp = parseInt(m[1]);
++                    root.gpuTemp = parseInt(m[2]);
++                    root.cpuFan = parseInt(m[3]);
++                    root.gpuFan = parseInt(m[4]);
++                }
++            }
++        }
++    }
++
++    Component.onCompleted: {
++        refresh();
++        if (targetShiftMode !== "")
++            write(ecPath + "/shift_mode", targetShiftMode);
++    }
++
++    Process {
++        id: ecProc
++        stdout: StdioCollector {
++            onStreamFinished: {
++                root.available = !text.includes("unsupported");
++                root.writable = !text.includes("denied");
++                const m = text.match(/state (\S+) (\S+) (\S+) (\d+)/);
++                if (m) {
++                    root.shiftMode = m[1];
++                    root.fanMode = m[2];
++                    root.coolerBoost = m[3] === "on";
++                    root.chargeLimit = parseInt(m[4]);
++                }
++                if (Object.keys(root.pending).length > 0)
++                    Qt.callLater(root.flush);
++            }
++        }
++    }
++}
+diff --git a/quickshell/.config/quickshell/services/NvidiaBoostService.qml b/quickshell/.config/quickshell/services/NvidiaBoostService.qml
+new file mode 100644
+index 0000000..2e9b2d2
+--- /dev/null
++++ b/quickshell/.config/quickshell/services/NvidiaBoostService.qml
+@@ -0,0 +1,47 @@
++pragma Singleton
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import Quickshell
++import Quickshell.Io
++
++// LOCAL CUSTOMISATION (not part of lyne-dots; see ~/lyne-custom/README.md).
++// NVIDIA Dynamic Boost: nvidia-powerd is started and stopped from the shell,
++// and the choice is kept in state.json (custom.nvidiaDynamicBoost).
++// Passwordless start/stop comes from /etc/polkit-1/rules.d/50-nvidia-powerd.rules.
++Singleton {
++    id: root
++
++    property bool available: false
++    property bool active: false
++    property bool permissionDenied: false
++    readonly property bool enabled: StateService.get("custom.nvidiaDynamicBoost", false) === true
++
++    function toggle(): void {
++        StateService.set("custom.nvidiaDynamicBoost", !enabled);
++        apply();
++    }
++
++    function apply(): void {
++        boostProc.exec(["bash", "-c",
++            `[ "$(systemctl show -p LoadState --value nvidia-powerd.service)" = loaded ] || { echo unavailable; exit 0; }`
++            + `; want=${root.enabled ? "active" : "inactive"}`
++            + `; [ "$(systemctl is-active nvidia-powerd.service)" = "$want" ]`
++            + ` || systemctl ${root.enabled ? "start" : "stop"} --no-ask-password nvidia-powerd.service 2>/dev/null || echo denied`
++            + `; echo "state $(systemctl is-active nvidia-powerd.service)"`
++        ]);
++    }
++
++    Component.onCompleted: apply()
++
++    Process {
++        id: boostProc
++        stdout: StdioCollector {
++            onStreamFinished: {
++                root.available = !text.includes("unavailable");
++                root.permissionDenied = text.includes("denied");
++                root.active = /state active/.test(text);
++            }
++        }
++    }
++}
+diff --git a/quickshell/.config/quickshell/services/QuickSettingsService.qml b/quickshell/.config/quickshell/services/QuickSettingsService.qml
+index b74f5a1..3ad2ebd 100644
+--- a/quickshell/.config/quickshell/services/QuickSettingsService.qml
++++ b/quickshell/.config/quickshell/services/QuickSettingsService.qml
+@@ -49,6 +49,10 @@ Singleton {
+             powerProfile: {
+                 depth: 1,
+                 back: ""
++            },
++            fan: {
++                depth: 1,
++                back: ""
+             }
+         })
+ 
+@@ -212,6 +216,44 @@ Singleton {
+             status: AudioService.sourceMuted ? I18n.tr("Muted") : I18n.tr("On")
+             active: AudioService.sourceReady && !AudioService.sourceMuted
+             toggle: () => AudioService.toggleSourceMute()
++        },
++        // --- LOCAL CUSTOMISATION: MSI laptop controls (see ~/lyne-custom/README.md) ---
++        Tile {
++            tileId: "coolerBoost"
++            label: I18n.tr("Fans")
++            icon: "\u{f0210}" // md-fan
++            status: !MsiEcService.writable ? I18n.tr("No permission") : MsiEcService.coolerBoost ? I18n.tr("Fans at max") : MsiEcService.fanMode === "silent" ? I18n.tr("Silent") : MsiEcService.fanMode === "advanced" ? I18n.tr("Advanced") : I18n.tr("Auto")
++            active: MsiEcService.coolerBoost
++            available: MsiEcService.available
++            page: "fan"
++            toggle: () => MsiEcService.setCoolerBoost(!MsiEcService.coolerBoost)
++        },
++        Tile {
++            tileId: "dynamicBoost"
++            label: I18n.tr("Dynamic Boost")
++            icon: "\u{f0463}" // md-rocket
++            status: NvidiaBoostService.permissionDenied ? I18n.tr("No permission") : NvidiaBoostService.active ? I18n.tr("GPU up to 40W") : I18n.tr("Off")
++            active: NvidiaBoostService.active
++            available: NvidiaBoostService.available
++            toggle: () => NvidiaBoostService.toggle()
++        },
++        Tile {
++            tileId: "batteryProtect"
++            label: I18n.tr("Battery protect")
++            icon: "\u{f0079}" // md-battery
++            status: !MsiEcService.writable ? I18n.tr("No permission") : MsiEcService.chargeProtected ? I18n.tr("Limit %1%").arg(MsiEcService.chargeLimit) : I18n.tr("Charge to 100%")
++            active: MsiEcService.chargeProtected
++            available: MsiEcService.available
++            toggle: () => MsiEcService.setChargeProtected(!MsiEcService.chargeProtected)
++        },
++        Tile {
++            tileId: "easyEffects"
++            label: I18n.tr("EasyEffects")
++            icon: "\u{f02cb}" // md-headphones
++            status: EasyEffectsService.active ? I18n.tr("On") : I18n.tr("Off")
++            active: EasyEffectsService.active
++            available: EasyEffectsService.available
++            toggle: () => EasyEffectsService.toggle()
+         }
+     ]
+ 
+diff --git a/quickshell/.config/quickshell/services/WallpaperPickerService.qml b/quickshell/.config/quickshell/services/WallpaperPickerService.qml
+index 3637cfe..e576742 100644
+--- a/quickshell/.config/quickshell/services/WallpaperPickerService.qml
++++ b/quickshell/.config/quickshell/services/WallpaperPickerService.qml
+@@ -183,7 +183,7 @@ Singleton {
+ 
+     // Applies the wallpaper; the picker stays open to try others
+     function apply(path: string) {
+-        if (!path || path === WallpaperService.currentWallpaper)
++        if (!path || path === (WallpaperService.targetOutput !== "" ? WallpaperService.wallpaperOf(WallpaperService.targetOutput) : WallpaperService.currentWallpaper))
+             return;
+         console.log("[WallpaperPicker] Applying:", path);
+         WallpaperService.setWallpaper(path);
+diff --git a/quickshell/.config/quickshell/services/WallpaperService.qml b/quickshell/.config/quickshell/services/WallpaperService.qml
+index 83a6020..7c20c5f 100644
+--- a/quickshell/.config/quickshell/services/WallpaperService.qml
++++ b/quickshell/.config/quickshell/services/WallpaperService.qml
+@@ -379,10 +379,74 @@ Singleton {
+     // Apply wallpaper, with the transition set in Settings (wallpaper-set.sh).
+     // A missing file is skipped and leaves the current one.
+     function setWallpaper(path: string) {
+-        setWallpaperProc.run([_setScript, path, transition, transitionSpeed], path);
++        // One display: images only (a video plays on every screen)
++        _requestTarget = targetOutput !== "" && !isVideo(path) ? targetOutput : "";
++        const cmd = [_setScript, path, transition, transitionSpeed];
++        if (_requestTarget !== "")
++            cmd.push(_requestTarget);
++        setWallpaperProc.run(cmd, path);
++    }
++
++    // ===== LOCAL: wallpaper per display (see ~/lyne-custom/README.md) =====
++    // Display the picker and Settings set the wallpaper for ("" = all)
++    property string targetOutput: ""
++    property string _requestTarget: ""
++    readonly property var outputNames: Quickshell.screens.map(s => s.name)
++    // Wallpapers of the displays that have their own, by output name
++    property var outputWallpapers: getState("wallpaper.outputs", {})
++    // Wallpaper of the displays without their own
++    property string baseWallpaper: getState("wallpaper.base", "")
++    // The display whose wallpaper the colors follow
++    property string colorOutputSaved: getState("wallpaper.colorOutput", "")
++    readonly property string colorOutput: outputNames.includes(colorOutputSaved) ? colorOutputSaved : (outputNames[0] || "")
++
++    function setTargetOutput(name: string) {
++        targetOutput = name;
++    }
++
++    function wallpaperOf(output: string): string {
++        return outputWallpapers[output] || baseWallpaper || currentWallpaper;
++    }
++
++    function setColorOutput(name: string) {
++        colorOutputSaved = name;
++        root.setState("wallpaper.colorOutput", name);
++        const path = wallpaperOf(colorOutput);
++        if (path !== "" && path !== currentWallpaper)
++            _adoptForTheme(path);
++    }
++
++    // The wallpaper the colors follow: saved for the boot script, and in
++    // auto mode the palette is made from it
++    function _adoptForTheme(path: string) {
++        currentWallpaper = path;
++        root.setState("wallpaper.current", path);
++        writeCurrentProc.command = ["sh", "-c", "printf '%s\\n' \"$1\" > \"$2/.current\"", "sh", path, wallpaperDir];
++        writeCurrentProc.running = true;
++        if (ThemeService.isAutoMode)
++            ThemeService.runMatugen(path);
+     }
+ 
+     function _wallpaperApplied(path: string) {
++        const out = _requestTarget;
++        if (out === "") {
++            outputWallpapers = {};
++            root.setState("wallpaper.outputs", {});
++            baseWallpaper = path;
++            root.setState("wallpaper.base", path);
++        } else {
++            const map = Object.assign({}, outputWallpapers);
++            map[out] = path;
++            outputWallpapers = map;
++            root.setState("wallpaper.outputs", map);
++            if (baseWallpaper === "") {
++                baseWallpaper = currentWallpaper;
++                root.setState("wallpaper.base", currentWallpaper);
++            }
++            // Another display's wallpaper doesn't change the colors
++            if (out !== colorOutput)
++                return;
++        }
+         currentWallpaper = path;
+         root.setState("wallpaper.current", path);
+ 
+diff --git a/quickshell/.config/quickshell/shell.qml b/quickshell/.config/quickshell/shell.qml
+index 00ad990..7cd3ee2 100644
+--- a/quickshell/.config/quickshell/shell.qml
++++ b/quickshell/.config/quickshell/shell.qml
+@@ -15,6 +15,7 @@ import "./modules/settings/"
+ import "./modules/launcher/"
+ import "./modules/wallpaper/"
+ import "./modules/osd/"
++import "./modules/overview/"
+ import "./modules/welcome/"
+ import "./components/"
+ 
+@@ -133,6 +134,9 @@ ShellRoot {
+         PowerOverlay {}
+     }
+ 
++    // LOCAL: workspace overview (see ~/lyne-custom/README.md)
++    OverviewOverlay {}
++
+     // Screenshot Manager
+     Loader {
+         id: screenshotLoader

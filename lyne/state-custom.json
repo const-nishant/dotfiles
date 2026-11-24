@@ -1,0 +1,170 @@
+{
+  "keybinds": {
+    "preset": "arrows",
+    "overrides": [
+      {
+        "id": "file-manager",
+        "keys": "SUPER + E"
+      },
+      {
+        "id": "lock-screen",
+        "keys": "SUPER + L"
+      },
+      {
+        "id": "maximize",
+        "keys": "SUPER + D"
+      },
+      {
+        "id": "toggle-float",
+        "keys": "SUPER + ALT + space"
+      },
+      {
+        "id": "wallpapers",
+        "keys": "CTRL + SUPER + T"
+      },
+      {
+        "id": "center-column",
+        "keys": "SUPER + CTRL + C"
+      },
+      {
+        "id": "keybinds",
+        "keys": "SUPER + slash"
+      },
+      {
+        "id": "dashboard-overview",
+        "keys": "SUPER + A"
+      },
+      {
+        "id": "screenshot",
+        "keys": "SUPER + SHIFT + S"
+      },
+      {
+        "id": "browser",
+        "keys": "SUPER + W"
+      },
+      {
+        "id": "toggle-split",
+        "keys": "SUPER + J"
+      },
+      {
+        "id": "reload",
+        "keys": "SUPER + CTRL + R"
+      }
+    ],
+    "custom": [
+      {
+        "description": "Quick Settings (old right sidebar)",
+        "command": "qs ipc call quicksettings toggle ''",
+        "keys": "SUPER + N"
+      },
+      {
+        "description": "Terminal",
+        "command": "kitty -1",
+        "keys": "SUPER + T"
+      },
+      {
+        "description": "Terminal (alt)",
+        "command": "kitty -1",
+        "keys": "CTRL + ALT + T"
+      },
+      {
+        "description": "Code editor",
+        "command": "code",
+        "keys": "SUPER + C"
+      },
+      {
+        "description": "Color picker",
+        "command": "hyprpicker -a",
+        "keys": "SUPER + SHIFT + C"
+      },
+      {
+        "description": "Suspend",
+        "command": "systemctl suspend",
+        "keys": "SUPER + SHIFT + L"
+      },
+      {
+        "description": "Screenshot (Print)",
+        "command": "hyprctl dispatch 'hl.dsp.global(\"quickshell:take_screenshot\")'",
+        "keys": "Print"
+      },
+      {
+        "description": "Power menu (Ctrl+Alt+Del)",
+        "command": "hyprctl dispatch 'hl.dsp.global(\"quickshell:power_menu\")'",
+        "keys": "CTRL + ALT + Delete"
+      },
+      {
+        "description": "Media: next",
+        "command": "playerctl next",
+        "keys": "SUPER + SHIFT + N"
+      },
+      {
+        "description": "Media: previous",
+        "command": "playerctl previous",
+        "keys": "SUPER + SHIFT + B"
+      },
+      {
+        "description": "Media: play/pause",
+        "command": "playerctl play-pause",
+        "keys": "SUPER + SHIFT + P"
+      },
+      {
+        "description": "Mute speakers",
+        "command": "wpctl set-mute @DEFAULT_SINK@ toggle",
+        "keys": "SUPER + SHIFT + M"
+      },
+      {
+        "description": "Workspace overview",
+        "command": "hyprctl dispatch 'hl.dsp.global(\"quickshell:workspace_overview\")'",
+        "keys": "SUPER + TAB"
+      }
+    ]
+  },
+  "specials": {
+    "list": []
+  },
+  "lock": {
+    "style": "classic",
+    "showStatus": true,
+    "showPower": true,
+    "showMedia": true,
+    "beforeSleep": true
+  },
+  "theme": {
+    "name": "tokyonight",
+    "mode": "auto",
+    "scheme": "dark"
+  },
+  "typography": {
+    "font": "Maple Mono NF",
+    "sizeSmall": 12,
+    "sizeNormal": 14,
+    "sizeLarge": 16,
+    "iconSmall": 18,
+    "icon": 22,
+    "iconLarge": 28
+  },
+  "apps": {
+    "terminal": {
+      "command": "kitty",
+      "desktop": "kitty"
+    },
+    "fileManager": {
+      "command": "dolphin",
+      "desktop": "org.kde.dolphin"
+    },
+    "browser": {
+      "command": "zen-browser",
+      "desktop": "zen"
+    }
+  },
+  "update": {
+    "channel": "stable",
+    "notify": true,
+    "notified": ""
+  },
+  "wallpaper": {
+    "transition": "fade",
+    "transitionSpeed": "normal",
+    "colorOutput": "eDP-1"
+  }
+}

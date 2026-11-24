@@ -1,10 +1,19 @@
 # Nishant's dotfiles
 
-Arch Linux + Hyprland + [end-4/illogical-impulse](https://github.com/end-4/dots-hyprland) rice, managed with [chezmoi](https://www.chezmoi.io/).
+Arch Linux + Hyprland, managed with [chezmoi](https://www.chezmoi.io/).
+
+> **2026-11-24: the desktop moved from end-4/illogical-impulse to [lyne-dots](https://github.com/caioax/lyne-dots) v1.5.1.**
+> The old setup is kept intact: branch `illogical-impulse`, tag `illogical-impulse-final`.
+> `main` now holds the lyne-era setup. Everything that is lyne-specific lives in [`lyne/`](lyne/README.md):
+> a patch on top of lyne-dots (lock screen, MSI fan and boost toggles, workspace overview, per-display wallpapers),
+> the local Hyprland overrides, the shell state I changed, and the Zen policy. Upstream lyne is not copied here.
+> To rebuild: install lyne-dots at the tag in `lyne/README.md`, apply `lyne/lyne-custom.patch`, copy `lyne/hypr-local/` to `~/.config/hypr/local/`.
+> The sections below still describe the chezmoi-managed files that outlived the move (fish, kitty, gtk, easyeffects, etc.);
+> the Hyprland, matugen and illogical-impulse parts no longer exist on `main`.
 
 ## Stack
 
-- Arch Linux, Hyprland (Lua config), end-4/illogical-impulse Quickshell shell
+- Arch Linux, Hyprland (Lua config), lyne-dots Quickshell shell (was end-4/illogical-impulse; see branch `illogical-impulse`)
 - kitty + fish + Starship
 - Matugen / Material You dynamic colors
 - Kanji SDDM login with dynamic wallpaper and palette

@@ -14,3 +14,6 @@ docs/**
 # Repo-only: applied by system/install-system.sh, not into $HOME
 system/**
 packages/**
+
+# Lyne-era notes and patch: documentation only, never applied to $HOME
+lyne/**
