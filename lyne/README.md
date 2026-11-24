@@ -38,6 +38,11 @@ Rollback to illogical-impulse: restore the old hypr/quickshell from those folder
 - phonekey add-on (`phonekey/phonekey.xpi`, v0.2.1) + helper `~/.local/bin/hybrid-passkey` (built from source, v0.1.0; manifest in `~/.mozilla/native-messaging-hosts` and `~/.config/zen/native-messaging-hosts`). Sign-in only (no passkey creation). Needs Bluetooth, `publicsuffix-list`, and a Zen restart after installing the add-on.
 - NEVER create `~/.zen`: Zen then uses it as its profile root and starts an empty profile (the real one is `~/.config/zen`). The accidental one is in `zen-accidental/`.
 
+## Added 2026-11-24 (evening)
+- 12-hour clock: bar, calendar, lock, power menu, weather (`h:mm ap` in Clock/ClockCard/CalendarButton/LockClock/PowerCard/PowerFarewell/WeatherTab).
+- Storage card lists every mounted partition (NTFS drives under /mnt too): `SystemMonitorService` df collector + `StorageCard`.
+- To-do list under the month in the dashboard Overview: `TodoService` (state `custom.todo`), `TodoCard`.
+
 ---
 Base: lyne-dots v1.5.1, upstream commit `ff43e29`. Zen browser: `lyne/zen/policies.json` goes in `/opt/zen-browser-bin/distribution/policies.json`.
 `state-custom.json` is the subset of `~/.config/quickshell/state.json` that was changed (keybinds, specials, lock style, theme, font, apps).

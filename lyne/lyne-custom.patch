@@ -39,6 +39,19 @@ index bdc8583..fe8145f 100644
  end
  
  -- Next (1) or previous (-1) workspace id of a monitor's block, following
+diff --git a/quickshell/.config/quickshell/components/Clock.qml b/quickshell/.config/quickshell/components/Clock.qml
+index 8480f65..556cf6d 100644
+--- a/quickshell/.config/quickshell/components/Clock.qml
++++ b/quickshell/.config/quickshell/components/Clock.qml
+@@ -4,7 +4,7 @@ import qs.services
+ import qs.config
+ 
+ Text {
+-    text: TimeService.format("hh:mm")
++    text: TimeService.format("h:mm ap")
+ 
+     font.family: Config.font
+     font.pixelSize: Config.fontSizeNormal
 diff --git a/quickshell/.config/quickshell/components/workspaces/GroupsStyle.qml b/quickshell/.config/quickshell/components/workspaces/GroupsStyle.qml
 index ea7fec8..eda129c 100644
 --- a/quickshell/.config/quickshell/components/workspaces/GroupsStyle.qml
@@ -91,6 +104,197 @@ index 33628de..7f7c5a3 100644
      readonly property bool activeInBlock: activeId > monitorOffset && activeId <= monitorOffset + 99
      // 0 while a guest is shown (no slot of the strip is active)
      readonly property int relativeActiveId: activeInBlock ? Math.min(activeId - monitorOffset, totalWorkspaces) : 0
+diff --git a/quickshell/.config/quickshell/modules/calendar/CalendarButton.qml b/quickshell/.config/quickshell/modules/calendar/CalendarButton.qml
+index 3339760..9e67d19 100644
+--- a/quickshell/.config/quickshell/modules/calendar/CalendarButton.qml
++++ b/quickshell/.config/quickshell/modules/calendar/CalendarButton.qml
+@@ -57,7 +57,7 @@ BarButton {
+         spacing: Config.padding
+ 
+         Text {
+-            text: TimeService.format("hh:mm")
++            text: TimeService.format("h:mm ap")
+             font.family: Config.font
+             font.pixelSize: Config.fontSizeNormal
+             font.bold: true
+diff --git a/quickshell/.config/quickshell/modules/calendar/ClockCard.qml b/quickshell/.config/quickshell/modules/calendar/ClockCard.qml
+index 1b98064..e60eb54 100644
+--- a/quickshell/.config/quickshell/modules/calendar/ClockCard.qml
++++ b/quickshell/.config/quickshell/modules/calendar/ClockCard.qml
+@@ -32,7 +32,7 @@ Card {
+         spacing: Config.padding / 2
+ 
+         Text {
+-            text: Qt.formatDateTime(clock.date, "hh:mm")
++            text: Qt.formatDateTime(clock.date, "h:mm ap")
+             font.family: Config.font
+             font.pixelSize: Config.fontSizeIconLarge * 2
+             font.bold: true
+diff --git a/quickshell/.config/quickshell/modules/calendar/TodoCard.qml b/quickshell/.config/quickshell/modules/calendar/TodoCard.qml
+new file mode 100644
+index 0000000..c43578f
+--- /dev/null
++++ b/quickshell/.config/quickshell/modules/calendar/TodoCard.qml
+@@ -0,0 +1,128 @@
++pragma ComponentBehavior: Bound
++import QtQuick
++import QtQuick.Layouts
++import qs.config
++import qs.services
++import "../../components/"
++
++// LOCAL CUSTOMISATION (not part of lyne-dots; see ~/lyne-custom/README.md).
++// To-do list under the month: type a task and press Enter, click one to
++// tick it, the cross removes it.
++Card {
++    id: root
++
++    readonly property int rowHeight: Config.fontSizeNormal + Config.padding * 2
++
++    CardHeader {
++        icon: "\u{f0132}" // md-checkbox-marked
++        title: I18n.tr("To-do")
++        subtitle: TodoService.items.length === 0 ? "" : I18n.tr("%1 left", TodoService.remaining)
++
++        ActionButton {
++            visible: TodoService.items.some(i => i.done)
++            icon: "\u{f01b4}" // md-delete
++            size: Config.fontSizeSmall * 2 + Config.padding
++            iconSize: Config.fontSizeNormal
++            textColor: Config.subtextColor
++            hoverTextColor: Config.accentColor
++            onClicked: TodoService.clearDone()
++        }
++    }
++
++    QsTextField {
++        id: field
++
++        Layout.fillWidth: true
++        compact: true
++        placeholder: I18n.tr("Add a task…")
++        catchEscape: true
++        onEscapePressed: input.focus = false
++        onAccepted: {
++            TodoService.add(text);
++            text = "";
++        }
++    }
++
++    ListView {
++        id: list
++
++        Layout.fillWidth: true
++        Layout.fillHeight: true
++        Layout.minimumHeight: root.rowHeight * 3
++        Layout.preferredHeight: Math.min(contentHeight, root.rowHeight * 6)
++        clip: true
++        spacing: 2
++        model: TodoService.items
++        boundsBehavior: Flickable.StopAtBounds
++
++        Text {
++            anchors.centerIn: parent
++            visible: TodoService.items.length === 0
++            text: I18n.tr("Nothing to do")
++            font.family: Config.font
++            font.pixelSize: Config.fontSizeSmall
++            color: Config.subtextColor
++        }
++
++        delegate: Rectangle {
++            id: row
++
++            required property var modelData
++            required property int index
++
++            width: ListView.view.width
++            height: root.rowHeight
++            radius: Config.radius
++            color: hover.containsMouse ? Config.cardHoverColor : "transparent"
++
++            MouseArea {
++                id: hover
++
++                anchors.fill: parent
++                hoverEnabled: true
++                onClicked: TodoService.toggle(row.index)
++            }
++
++            RowLayout {
++                anchors.fill: parent
++                anchors.leftMargin: Config.padding
++                anchors.rightMargin: Config.padding
++                spacing: Config.padding
++
++                Text {
++                    text: row.modelData.done ? "\u{f0132}" : "\u{f0131}" // md-checkbox-marked / -blank-outline
++                    font.family: Config.font
++                    font.pixelSize: Config.fontSizeIcon
++                    color: row.modelData.done ? Config.accentColor : Config.subtextColor
++                }
++
++                Text {
++                    Layout.fillWidth: true
++                    text: row.modelData.text
++                    elide: Text.ElideRight
++                    font.family: Config.font
++                    font.pixelSize: Config.fontSizeNormal
++                    font.strikeout: row.modelData.done
++                    color: row.modelData.done ? Config.subtextColor : Config.textColor
++                }
++
++                Text {
++                    visible: hover.containsMouse
++                    text: "\u{f0156}" // md-close
++                    font.family: Config.font
++                    font.pixelSize: Config.fontSizeIcon
++                    color: removeArea.containsMouse ? Config.errorColor : Config.subtextColor
++
++                    MouseArea {
++                        id: removeArea
++
++                        anchors.fill: parent
++                        anchors.margins: -Config.padding / 2
++                        hoverEnabled: true
++                        onClicked: TodoService.remove(row.index)
++                    }
++                }
++            }
++        }
++    }
++}
+diff --git a/quickshell/.config/quickshell/modules/dashboard/OverviewTab.qml b/quickshell/.config/quickshell/modules/dashboard/OverviewTab.qml
+index 02c866a..06bb7dd 100644
+--- a/quickshell/.config/quickshell/modules/dashboard/OverviewTab.qml
++++ b/quickshell/.config/quickshell/modules/dashboard/OverviewTab.qml
+@@ -53,13 +53,23 @@ GridLayout {
+         }
+     }
+ 
+-    MonthCard {
+-        id: monthCard
++    // LOCAL: the to-do list sits under the month
++    ColumnLayout {
+         Layout.row: 0
+         Layout.column: 1
+         Layout.fillWidth: true
+         Layout.fillHeight: true
+-        Layout.alignment: Qt.AlignTop
++        spacing: Config.spacing
++
++        MonthCard {
++            id: monthCard
++            Layout.fillWidth: true
++        }
++
++        TodoCard {
++            Layout.fillWidth: true
++            Layout.fillHeight: true
++        }
+     }
+ 
+     PlayerCard {
 diff --git a/quickshell/.config/quickshell/modules/lock/LockClassic.qml b/quickshell/.config/quickshell/modules/lock/LockClassic.qml
 new file mode 100644
 index 0000000..a708234
@@ -279,6 +483,19 @@ index 0000000..a708234
 +        }
 +    }
 +}
+diff --git a/quickshell/.config/quickshell/modules/lock/LockClock.qml b/quickshell/.config/quickshell/modules/lock/LockClock.qml
+index dc9204f..5ae81c7 100644
+--- a/quickshell/.config/quickshell/modules/lock/LockClock.qml
++++ b/quickshell/.config/quickshell/modules/lock/LockClock.qml
+@@ -15,7 +15,7 @@ ColumnLayout {
+ 
+     Text {
+         Layout.alignment: root.alignment
+-        text: TimeService.format("HH:mm")
++        text: TimeService.format("h:mm ap")
+         font.family: Config.font
+         font.pixelSize: root.size
+         font.bold: true
 diff --git a/quickshell/.config/quickshell/modules/lock/LockScreen.qml b/quickshell/.config/quickshell/modules/lock/LockScreen.qml
 index 56bc99a..69e0477 100644
 --- a/quickshell/.config/quickshell/modules/lock/LockScreen.qml
@@ -686,6 +903,32 @@ index 0000000..2b81538
 +        }
 +    }
 +}
+diff --git a/quickshell/.config/quickshell/modules/power/PowerCard.qml b/quickshell/.config/quickshell/modules/power/PowerCard.qml
+index f0124bf..7a23b3a 100644
+--- a/quickshell/.config/quickshell/modules/power/PowerCard.qml
++++ b/quickshell/.config/quickshell/modules/power/PowerCard.qml
+@@ -68,7 +68,7 @@ Rectangle {
+                 }
+ 
+                 Text {
+-                    text: I18n.capitalize(TimeService.format(I18n.trc("date format", "dddd, d MMM · HH:mm")))
++                    text: I18n.capitalize(TimeService.format(I18n.trc("date format", "dddd, d MMM · h:mm ap")))
+                     font.family: Config.font
+                     font.pixelSize: Config.fontSizeSmall
+                     color: Config.subtextColor
+diff --git a/quickshell/.config/quickshell/modules/power/PowerFarewell.qml b/quickshell/.config/quickshell/modules/power/PowerFarewell.qml
+index f1d995b..ae44351 100644
+--- a/quickshell/.config/quickshell/modules/power/PowerFarewell.qml
++++ b/quickshell/.config/quickshell/modules/power/PowerFarewell.qml
+@@ -53,7 +53,7 @@ ColumnLayout {
+         Text {
+             Layout.alignment: Qt.AlignHCenter
+             text: {
+-                const parts = [I18n.capitalize(TimeService.format(I18n.trc("date format", "dddd, d MMM · HH:mm"))), I18n.tr("up %1", PowerService.uptime)];
++                const parts = [I18n.capitalize(TimeService.format(I18n.trc("date format", "dddd, d MMM · h:mm ap"))), I18n.tr("up %1", PowerService.uptime)];
+                 if (BatteryService.hasBattery)
+                     parts.push(BatteryService.percentage + "%" + (BatteryService.isCharging ? " charging" : ""));
+                 return parts.join("  ·  ");
 diff --git a/quickshell/.config/quickshell/modules/quickSettings/QuickSettingsWindow.qml b/quickshell/.config/quickshell/modules/quickSettings/QuickSettingsWindow.qml
 index 91824aa..0b033eb 100644
 --- a/quickshell/.config/quickshell/modules/quickSettings/QuickSettingsWindow.qml
@@ -1036,6 +1279,74 @@ index 3599fab..de95134 100644
      // ================= CURRENT =================
      SettingsGroup {
          title: I18n.tr("Current")
+diff --git a/quickshell/.config/quickshell/modules/systemMonitor/StorageCard.qml b/quickshell/.config/quickshell/modules/systemMonitor/StorageCard.qml
+index 80e978b..c47e5e3 100644
+--- a/quickshell/.config/quickshell/modules/systemMonitor/StorageCard.qml
++++ b/quickshell/.config/quickshell/modules/systemMonitor/StorageCard.qml
+@@ -25,22 +25,54 @@ Card {
+         Layout.fillWidth: true
+         spacing: 2
+ 
++        // LOCAL: one row per partition (name, how full, used / total)
+         Repeater {
+             model: SystemMonitorService.disks
+ 
+-            Text {
+-                id: diskText
++            ColumnLayout {
++                id: diskRow
++
+                 required property var modelData
+                 required property int index
+ 
+                 Layout.fillWidth: true
+-                horizontalAlignment: Text.AlignHCenter
+-                elide: Text.ElideRight
+-                text: (index > 0 ? modelData.mount + "  " : "") + SystemMonitorService.formatGiB(modelData.used) + " / " + SystemMonitorService.formatGiB(modelData.total) + " GiB"
+-                font.family: Config.font
+-                font.pixelSize: Config.fontSizeSmall
+-                font.bold: index === 0
+-                color: index === 0 ? Config.textColor : Config.subtextColor
++                spacing: 1
++
++                RowLayout {
++                    Layout.fillWidth: true
++                    spacing: Config.padding / 2
++
++                    Text {
++                        Layout.fillWidth: true
++                        text: diskRow.modelData.label
++                        elide: Text.ElideRight
++                        font.family: Config.font
++                        font.pixelSize: Config.fontSizeSmall
++                        font.bold: diskRow.index === 0
++                        color: diskRow.index === 0 ? Config.textColor : Config.subtextColor
++                    }
++
++                    Text {
++                        text: SystemMonitorService.formatGiB(diskRow.modelData.used) + " / " + SystemMonitorService.formatGiB(diskRow.modelData.total) + " GiB"
++                        font.family: Config.font
++                        font.pixelSize: Config.fontSizeSmall
++                        color: Config.subtextColor
++                    }
++                }
++
++                Rectangle {
++                    Layout.fillWidth: true
++                    implicitHeight: 3
++                    radius: 2
++                    color: Config.surface2Color
++
++                    Rectangle {
++                        width: parent.width * Math.min(1, diskRow.modelData.usage / 100)
++                        height: parent.height
++                        radius: 2
++                        color: SystemMonitorService.usageColor(diskRow.modelData.usage)
++                    }
++                }
+             }
+         }
+ 
 diff --git a/quickshell/.config/quickshell/modules/wallpaper/WallpaperPicker.qml b/quickshell/.config/quickshell/modules/wallpaper/WallpaperPicker.qml
 index 0827f9f..0500657 100644
 --- a/quickshell/.config/quickshell/modules/wallpaper/WallpaperPicker.qml
@@ -1437,6 +1748,116 @@ index b74f5a1..3ad2ebd 100644
          }
      ]
  
+diff --git a/quickshell/.config/quickshell/services/SystemMonitorService.qml b/quickshell/.config/quickshell/services/SystemMonitorService.qml
+index f4d1601..d696bc2 100644
+--- a/quickshell/.config/quickshell/services/SystemMonitorService.qml
++++ b/quickshell/.config/quickshell/services/SystemMonitorService.qml
+@@ -475,26 +475,35 @@ Singleton {
+     // DISK
+     // ========================================================================
+ 
++    // LOCAL: every mounted partition (the NTFS drives under /mnt too), not
++    // only "/" and "/home". "/" comes first, then "/home", then the rest.
+     Process {
+         id: updateDisk
+-        command: ["df", "-B1", "--output=source,target,size,used", "-x", "tmpfs", "-x", "devtmpfs", "-x", "efivarfs", "-x", "overlay", "-x", "squashfs"]
++        command: ["df", "-B1", "--output=source,fstype,size,used,target", "-x", "tmpfs", "-x", "devtmpfs", "-x", "efivarfs", "-x", "overlay", "-x", "squashfs"]
+         stdout: StdioCollector {
+             onStreamFinished: {
+-                // Keep "/" plus "/home" when it lives on another device
+                 const rows = text.trim().split("\n").slice(1).map(l => l.trim().split(/\s+/));
+-                const rootFs = rows.find(r => r[1] === "/");
+-                const home = rows.find(r => r[1] === "/home");
+-                const result = [];
++                const seen = {};
++                const found = [];
+ 
+-                for (const r of [rootFs, home]) {
+-                    if (!r || (r === home && rootFs && home[0] === rootFs[0]))
++                for (const r of rows) {
++                    if (r.length < 5 || !r[0].startsWith("/dev/") || r[0].startsWith("/dev/loop"))
++                        continue;
++                    const mount = r.slice(4).join(" ");
++                    if (mount.startsWith("/boot") || mount.startsWith("/efi") || seen[r[0]])
+                         continue;
+                     const total = parseFloat(r[2]);
+                     const used = parseFloat(r[3]);
+-                    if (total > 0)
+-                        result.push({ mount: r[1], used, total, usage: Math.round(used / total * 100) });
++                    if (!(total > 0))
++                        continue;
++                    seen[r[0]] = true;
++                    const label = mount === "/" ? "/" : mount.split("/").filter(p => p !== "").pop();
++                    found.push({ mount, label, fstype: r[1], used, total, usage: Math.round(used / total * 100) });
+                 }
+-                root.disks = result;
++
++                const rank = d => d.mount === "/" ? 0 : d.mount === "/home" ? 1 : 2;
++                found.sort((a, b) => rank(a) - rank(b) || a.mount.localeCompare(b.mount));
++                root.disks = found;
+             }
+         }
+     }
+diff --git a/quickshell/.config/quickshell/services/TodoService.qml b/quickshell/.config/quickshell/services/TodoService.qml
+new file mode 100644
+index 0000000..e697611
+--- /dev/null
++++ b/quickshell/.config/quickshell/services/TodoService.qml
+@@ -0,0 +1,54 @@
++pragma Singleton
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import Quickshell
++
++// LOCAL CUSTOMISATION (not part of lyne-dots; see ~/lyne-custom/README.md).
++// To-do list of the dashboard Overview. Kept in state.json (custom.todo) as
++// [{ text, done }].
++Singleton {
++    id: root
++
++    property var items: []
++    readonly property int remaining: items.filter(i => !i.done).length
++
++    function _load(): void {
++        const saved = StateService.get("custom.todo", []);
++        root.items = Array.isArray(saved) ? saved : [];
++    }
++
++    function _save(next): void {
++        root.items = next;
++        StateService.set("custom.todo", next);
++    }
++
++    function add(text: string): void {
++        const value = text.trim();
++        if (value === "")
++            return;
++        _save(root.items.concat([{ text: value, done: false }]));
++    }
++
++    function toggle(index: int): void {
++        _save(root.items.map((item, i) => i === index ? { text: item.text, done: !item.done } : item));
++    }
++
++    function remove(index: int): void {
++        _save(root.items.filter((_, i) => i !== index));
++    }
++
++    function clearDone(): void {
++        _save(root.items.filter(i => !i.done));
++    }
++
++    Component.onCompleted: _load()
++
++    Connections {
++        target: StateService
++
++        function onStateLoaded(keys) {
++            root._load();
++        }
++    }
++}
 diff --git a/quickshell/.config/quickshell/services/WallpaperPickerService.qml b/quickshell/.config/quickshell/services/WallpaperPickerService.qml
 index 3637cfe..e576742 100644
 --- a/quickshell/.config/quickshell/services/WallpaperPickerService.qml
