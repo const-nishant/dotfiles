@@ -1,0 +1,2 @@
+# earlyoom: act at 5% free RAM and swap (swap is 6G zram, so it fills with RAM); never kill the desktop, prefer java/node
+EARLYOOM_ARGS="-r 3600 -n -m 5 -s 5 --avoid '(^|/)(init|systemd|Hyprland|quickshell|sddm|sshd)$' --prefer '(^|/)(java|node)$'"

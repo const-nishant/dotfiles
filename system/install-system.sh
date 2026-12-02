@@ -26,3 +26,9 @@ sudo systemctl enable --now ufw
 sudo systemctl disable --now sshd 2>/dev/null || true   # lan-on starts it on demand
 sudo systemctl restart systemd-resolved
 sudo nmcli general reload conf
+
+# --- Out-of-memory protection (earlyoom; swap is zram, so it fills with RAM) ---
+sudo pacman -S --needed earlyoom
+sudo install -Dm644 "$here/etc/default/earlyoom" /etc/default/earlyoom
+sudo systemctl enable --now earlyoom
+sudo systemctl restart earlyoom

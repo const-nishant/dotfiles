@@ -19,6 +19,7 @@ docker-compose
 dolphin
 dosfstools
 dunst
+earlyoom
 easyeffects
 efibootmgr
 exfatprogs

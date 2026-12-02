@@ -46,3 +46,9 @@ Rollback to illogical-impulse: restore the old hypr/quickshell from those folder
 ---
 Base: lyne-dots v1.5.1, upstream commit `ff43e29`. Zen browser: `lyne/zen/policies.json` goes in `/opt/zen-browser-bin/distribution/policies.json`.
 `state-custom.json` is the subset of `~/.config/quickshell/state.json` that was changed (keybinds, specials, lock style, theme, font, apps).
+
+## Added 2026-12-02
+- `lyne vesktop` (`.data/lyne-cli/{commands,lib}/vesktop.sh`, in `lyne-custom.patch`): writes `~/.config/vesktop/themes/lyne.theme.css` from `~/.cache/lyne/zen.json` and enables it; `scripts/zen.sh palette` calls it, so Vesktop follows every wallpaper change like Zen. Restart Vesktop once after the first apply. The generated theme and `~/.config/vesktop/settings.json` are not tracked.
+- Starship prompt pills use ANSI color names (`blue`, `purple`) instead of fixed greys, so they follow the kitty theme. Starship has no `magenta`: use `purple`.
+- earlyoom: `system/etc/default/earlyoom`, installed by `system/install-system.sh`. The 6G swap is zram and fills with RAM, so a java process was OOM-killed on 2026-12-02 with swap at 120 kB free.
+- Zen and kitty already follow the theme (`lyne zen`, ThemeService writes `kitty/current-theme.conf`).
