@@ -8,7 +8,6 @@ miniconda3
 mpvpaper
 msi-ec-dkms-git
 otf-space-grotesk
-packettracer
 qt6ct-kde
 sddm-astronaut-theme
 ttf-twemoji
